@@ -1,0 +1,26 @@
+{
+  "name": "epoch-pulse",
+  "version": "1.0.0",
+  "description": "Epoch Pulse.",
+  "scripts": {
+    "build:epoch-pulse-database": "docker rmi -f 0w0i0n0g0/epoch-pulse-database:latest & docker build -t 0w0i0n0g0/epoch-pulse-database:latest ./database",
+    "build:epoch-pulse-anomaly-sentinel": "docker rmi -f 0w0i0n0g0/epoch-pulse-anomaly-sentinel:latest & docker build -t 0w0i0n0g0/epoch-pulse-anomaly-sentinel:latest ./anomaly-sentinel",
+    "build:epoch-pulse-news-crawler-summarizer": "docker rmi -f 0w0i0n0g0/epoch-pulse-news-crawler-summarizer:latest & docker build -t 0w0i0n0g0/epoch-pulse-news-crawler-summarizer:latest ./news-crawler-summarizer",
+    "build:epoch-pulse-processors": "docker rmi -f 0w0i0n0g0/epoch-pulse-processors:latest & docker build -t 0w0i0n0g0/epoch-pulse-processors:latest ./processors",
+    "build:epoch-pulse-storage-writer": "docker rmi -f 0w0i0n0g0/epoch-pulse-storage-writer:latest & docker build -t 0w0i0n0g0/epoch-pulse-storage-writer:latest ./storage-writer",
+    "build:epoch-pulse-realtime-gateway": "docker rmi -f 0w0i0n0g0/epoch-pulse-realtime-gateway:latest & docker build -t 0w0i0n0g0/epoch-pulse-realtime-gateway:latest ./realtime-gateway",
+    "build:epoch-pulse-front-end": "docker rmi -f 0w0i0n0g0/epoch-pulse-front-end:latest & docker build -t 0w0i0n0g0/epoch-pulse-front-end:latest ./front-end",
+    "build:all": "npm run build:epoch-pulse-database && npm run build:epoch-pulse-anomaly-sentinel && npm run build:epoch-pulse-news-crawler-summarizer && npm run build:epoch-pulse-processors && npm run build:epoch-pulse-storage-writer && npm run build:epoch-pulse-realtime-gateway && npm run build:epoch-pulse-front-end",
+    "push:epoch-pulse-database": "npm run build:epoch-pulse-database && docker push 0w0i0n0g0/epoch-pulse-database:latest",
+    "push:epoch-pulse-anomaly-sentinel": "npm run build:epoch-pulse-anomaly-sentinel && docker push 0w0i0n0g0/epoch-pulse-anomaly-sentinel:latest",
+    "push:epoch-pulse-news-crawler-summarizer": "npm run build:epoch-pulse-news-crawler-summarizer && docker push 0w0i0n0g0/epoch-pulse-news-crawler-summarizer:latest",
+    "push:epoch-pulse-processors": "npm run build:epoch-pulse-processors && docker push 0w0i0n0g0/epoch-pulse-processors:latest",
+    "push:epoch-pulse-storage-writer": "npm run build:epoch-pulse-storage-writer && docker push 0w0i0n0g0/epoch-pulse-storage-writer:latest",
+    "push:epoch-pulse-realtime-gateway": "npm run build:epoch-pulse-realtime-gateway && docker push 0w0i0n0g0/epoch-pulse-realtime-gateway:latest",
+    "push:epoch-pulse-front-end": "npm run build:epoch-pulse-front-end && docker push 0w0i0n0g0/epoch-pulse-front-end:latest",
+    "push:all": "npm run push:epoch-pulse-database && npm run push:epoch-pulse-anomaly-sentinel && npm run push:epoch-pulse-news-crawler-summarizer && npm run push:epoch-pulse-processors && npm run push:epoch-pulse-storage-writer && npm run push:epoch-pulse-realtime-gateway && npm run push:epoch-pulse-front-end",
+    "deploy:all": "npm run push:all"
+  },
+  "author": "",
+  "license": "ISC"
+}

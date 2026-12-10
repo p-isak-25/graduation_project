@@ -1,0 +1,190 @@
+services:
+  epoch-pulse-database:
+    image: 0w0i0n0g0/epoch-pulse-database:latest
+    container_name: epoch-pulse-database
+    restart: unless-stopped
+    ports:
+      - "20006:5432"
+    environment:
+      POSTGRES_DB: epoch_pulse
+      POSTGRES_USER: epoch_pulse
+      POSTGRES_PASSWORD: epoch_pulse
+      TZ: UTC
+    command: ["postgres", "-c", "shared_preload_libraries=timescaledb"]
+    volumes:
+      - epoch-pulse-database_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U epoch_pulse -d epoch_pulse -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  kafka:
+    image: apache/kafka:3.9.2
+    container_name: epoch-pulse-kafka
+    restart: unless-stopped
+    ports:
+      - "20000:9094" # 내부망 접속용 포트
+      - "20001:9098" # Tailscale 외부 접속용 포트
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # 리스너 설정: 내부(9092), LAN(9094), Tailscale(9098)
+      KAFKA_LISTENERS: INTERNAL://:9092,LAN://:9094,TAILSCALE://:9098,CONTROLLER://:9093
+      # 클라이언트가 찾아올 주소를 각각 지정
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,LAN://192.168.0.100:20000,TAILSCALE://tailscale-proxy:20001
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,LAN:PLAINTEXT,TAILSCALE:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LOG_DIRS: /var/lib/kafka/data/kafka-logs
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - epoch-pulse-kafka_data:/var/lib/kafka/data
+      - epoch-pulse-kafka_data:/mnt/shared/config
+      - epoch-pulse-kafka_data:/etc/kafka/secrets
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    container_name: epoch-pulse-kafka-ui
+    restart: unless-stopped
+    ports:
+      - "20002:8080" # kafka UI 접속 포트
+    environment:
+      DYNAMIC_CONFIG_ENABLED: "true"
+      KAFKA_CLUSTERS_0_NAME: Kafka-Cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      - kafka
+
+  epoch-pulse-nli-processor:
+    image: 0w0i0n0g0/epoch-pulse-processors:latest
+    container_name: epoch-pulse-nli-processor
+    command: ["python", "/app/nli-processor.py"]
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_IN_TOPIC: "nli-in"
+      KAFKA_OUT_TOPIC: "nli-out-absa-in"
+      KAFKA_GROUP_ID: "epoch-pulse-nli-processor"
+    restart: unless-stopped
+    depends_on:
+      - kafka
+
+  epoch-pulse-absa-processor:
+    image: 0w0i0n0g0/epoch-pulse-processors:latest
+    container_name: epoch-pulse-absa-processor
+    command: ["python", "/app/absa-processor.py"]
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_IN_TOPIC: "nli-out-absa-in"
+      KAFKA_OUT_TOPIC: "absa-out"
+      KAFKA_GROUP_ID: "epoch-pulse-absa-processor"
+    restart: unless-stopped
+    depends_on:
+      - kafka
+
+  epoch-pulse-anomaly-sentinel:
+    image: 0w0i0n0g0/epoch-pulse-anomaly-sentinel:latest
+    container_name: epoch-pulse-anomaly-sentinel
+    ports:
+      - "20003:8501" # Streamlit 대시보드 접속 포트
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+    restart: unless-stopped
+    depends_on:
+      - kafka
+
+  epoch-pulse-anomaly-live-streamer:
+    image: 0w0i0n0g0/epoch-pulse-anomaly-sentinel:latest
+    container_name: epoch-pulse-anomaly-live-streamer
+    entrypoint: ["python", "live_streamer.py"]
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+    restart: unless-stopped
+    depends_on:
+      - kafka
+
+  epoch-pulse-news-crawler-summarizer:
+    image: 0w0i0n0g0/epoch-pulse-news-crawler-summarizer:latest
+    container_name: epoch-pulse-news-crawler-summarizer
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_IN_TOPIC: "anomaly-event"
+      KAFKA_RAW_OUT_TOPIC: "raw-news"
+      KAFKA_NLI_OUT_TOPIC: "nli-in"
+      KAFKA_GROUP_ID: "epoch-pulse-news-crawler-summarizer"
+      OMNIROUTE_BASE_URL: "https://omniroute.wzero.dev/v1"
+      OMNIROUTE_API_KEY: ""
+    restart: unless-stopped
+    depends_on:
+      - kafka
+
+  epoch-pulse-storage-writer:
+    image: 0w0i0n0g0/epoch-pulse-storage-writer:latest
+    container_name: epoch-pulse-storage-writer
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_GROUP_ID: "epoch-pulse-storage-writer"
+      TOPIC_STOCK_PRICES: "stock-prices"
+      TOPIC_ANOMALY_EVENT: "anomaly-event"
+      TOPIC_ABSA_OUT: "absa-out"
+      DB_HOST: "epoch-pulse-database"
+      DB_PORT: "5432"
+      DB_NAME: "epoch_pulse"
+      DB_USER: "epoch_pulse"
+      DB_PASS: "epoch_pulse"
+    restart: unless-stopped
+    depends_on:
+      epoch-pulse-database:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
+  epoch-pulse-realtime-gateway:
+    image: 0w0i0n0g0/epoch-pulse-realtime-gateway:latest
+    container_name: epoch-pulse-realtime-gateway
+    ports:
+      - "20004:8000" # REST API + Socket.IO 접속 포트
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      DB_HOST: "epoch-pulse-database"
+      DB_PORT: "5432"
+      DB_NAME: "epoch_pulse"
+      DB_USER: "epoch_pulse"
+      DB_PASS: "epoch_pulse"
+    restart: unless-stopped
+    depends_on:
+      epoch-pulse-database:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
+  epoch-pulse-front-end:
+    image: 0w0i0n0g0/epoch-pulse-front-end:latest
+    container_name: epoch-pulse-front-end
+    ports:
+      - "20005:3000"
+    restart: unless-stopped
+    depends_on:
+      epoch-pulse-realtime-gateway:
+        condition: service_started
+
+  epoch-pulse-db-ui:
+    image: sosedoff/pgweb:latest
+    container_name: epoch-pulse-db-ui
+    restart: unless-stopped
+    ports:
+      - "20007:8081"
+    environment:
+      - DATABASE_URL=postgres://epoch_pulse:epoch_pulse@epoch-pulse-database:5432/epoch_pulse?sslmode=disable
+    depends_on:
+      - epoch-pulse-database
+
+# 서비스별 볼륨 분리
+volumes:
+  epoch-pulse-database_data:
+  epoch-pulse-kafka_data:

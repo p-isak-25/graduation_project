@@ -1,0 +1,10 @@
+streamlit==1.56.0
+streamlit-autorefresh==1.0.1
+pandas==2.2.3
+numpy==1.26.4
+plotly==5.24.1
+confluent-kafka==2.6.1
+beautifulsoup4==4.12.3
+yfinance>=1.5.2
+requests>=2.31.0
+pytz==2024.1
